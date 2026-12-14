@@ -311,20 +311,27 @@ function buildTabWordItem(
   index: number,
   settings: AppSettings
 ): WordItem {
+  const isGolden = categoryId === 'golden';
   const isProverb = categoryId === 'proverbs' || categoryId === 'proverb';
-  const kind: WordItem['kind'] = isProverb ? 'proverb' : 'regular';
-  const basePoints = isProverb
+  const kind: WordItem['kind'] = isGolden ? 'golden' : isProverb ? 'proverb' : 'regular';
+  const basePoints = isGolden
+    ? settings.goldenBasePoints
+    : isProverb
     ? settings.proverbBasePoints.hard
     : settings.regularBasePoints.hard;
-  const defaultTimeSec = isProverb
+  const defaultTimeSec = isGolden
+    ? settings.goldenTimeSec
+    : isProverb
     ? settings.proverbTimeSec.hard
     : settings.regularTimeSec.hard;
-  const bonusTiers = isProverb
+  const bonusTiers = isGolden
+    ? settings.goldenSpeedBonusTiers
+    : isProverb
     ? settings.proverbSpeedBonus.hard
     : settings.regularSpeedBonus.hard;
   const topTier = bonusTiers[0] ?? {
-    thresholdSec: isProverb ? 35 : 25,
-    bonus: isProverb ? 5 : 4,
+    thresholdSec: isGolden ? 45 : isProverb ? 35 : 25,
+    bonus: isGolden ? 10 : isProverb ? 5 : 4,
   };
 
   return {
@@ -339,7 +346,7 @@ function buildTabWordItem(
     speedBonusPoints: topTier.bonus,
     status: 'valid',
     origin: 'neutral',
-    tags: [],
+    tags: isGolden ? ['چالش طلایی'] : [],
     alternatives: [],
   };
 }
@@ -421,12 +428,17 @@ export function beginTurnSlot(
     if (!canActiveTeamUseGolden(match)) {
       return { state: match, error: 'فرصت موضوع طلایی برای این تیم در دسترس نیست.' };
     }
-    const sel = selectGoldenChallengeWord({
-      wordBank,
-      usedWordIds: usedSet,
-      settings,
-      rng,
-    });
+    const curatedGolden = isSecretDeckActiveForTeam(match, team.id)
+      ? pickSecretDeckHardWord('golden', wordBank, settings, usedSet, rng)
+      : null;
+    const sel = curatedGolden
+      ? { word: curatedGolden, fallbackNotice: undefined }
+      : selectGoldenChallengeWord({
+          wordBank,
+          usedWordIds: usedSet,
+          settings,
+          rng,
+        });
     if (!sel.word) {
       return { state: match, error: sel.fallbackNotice ?? 'عبارت طلایی یافت نشد.' };
     }

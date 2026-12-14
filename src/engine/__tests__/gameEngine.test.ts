@@ -983,8 +983,8 @@ describe('Game Engine — Swaps, Invalid Word Reports, Multi-Word Turns & Sudden
   });
 
   describe('SecretDeckMode Feature (5-tap Team 1 / 7-tap Team 2)', () => {
-    it('supports arbitrary non-empty pool sizes in TAB_HARD_POOLS across all 19 regular categories without duplicate entries', () => {
-      expect(Object.keys(SECRET_DECK_HARD_POOLS).length).toBe(INITIAL_CATEGORIES.length);
+    it('supports arbitrary non-empty pool sizes in TAB_HARD_POOLS across all 19 regular categories and golden without duplicate entries', () => {
+      expect(Object.keys(SECRET_DECK_HARD_POOLS).length).toBe(INITIAL_CATEGORIES.length + 1);
 
       for (const cat of INITIAL_CATEGORIES) {
         const pool = SECRET_DECK_HARD_POOLS[cat.id];
@@ -992,6 +992,11 @@ describe('Game Engine — Swaps, Invalid Word Reports, Multi-Word Turns & Sudden
         expect(pool.length, `Pool must have at least 1 entry for ${cat.id}`).toBeGreaterThanOrEqual(1);
         expect(new Set(pool).size, `Duplicate entries in pool for ${cat.id}`).toBe(pool.length);
       }
+
+      const goldenPool = SECRET_DECK_HARD_POOLS.golden;
+      expect(goldenPool).toBeDefined();
+      expect(goldenPool.length).toBeGreaterThanOrEqual(1);
+      expect(new Set(goldenPool).size).toBe(goldenPool.length);
 
       expect(SECRET_DECK_HARD_POOLS.football.length).toBeGreaterThanOrEqual(1);
     });
@@ -1208,6 +1213,53 @@ describe('Game Engine — Swaps, Invalid Word Reports, Multi-Word Turns & Sudden
         rng: () => 0.4,
       });
       expect(TAB_HARD_POOLS.books).toContain(booksTurn.state.currentSlot?.word.text);
+    });
+
+    it('restricts 30-point golden picks and swaps to TAB_HARD_POOLS.golden only for the targeted team', () => {
+      const teams = createDefaultTeams(2);
+      const finalRoundMatch = {
+        ...createMatchState(
+          { teams, totalRounds: 5, startOrderMode: 'first', secretDeckMode: 'team1' },
+          DEFAULT_SETTINGS
+        ),
+        currentRound: 5,
+      };
+
+      // Team 1 in final round -> draws from TAB_HARD_POOLS.golden with 30 points & 170s timer
+      const team1Golden = beginTurnSlot(finalRoundMatch, INITIAL_WORDS, DEFAULT_SETTINGS, {
+        useGolden: true,
+        rng: () => 0,
+      });
+      const firstWord = team1Golden.state.currentSlot?.word;
+      expect(firstWord).toBeDefined();
+      expect(firstWord?.kind).toBe('golden');
+      expect(firstWord?.basePoints).toBe(30);
+      expect(firstWord?.defaultTimeSec).toBe(170);
+      expect(TAB_HARD_POOLS.golden).toContain(firstWord?.text);
+
+      // Swapping picks the other golden entry in TAB_HARD_POOLS.golden
+      const swappedGolden = swapWordInTurn(
+        team1Golden.state,
+        INITIAL_WORDS,
+        DEFAULT_SETTINGS,
+        100_000,
+        () => 0
+      );
+      expect(swappedGolden.swapped).toBe(true);
+      const secondWord = swappedGolden.state.currentSlot?.word;
+      expect(secondWord?.kind).toBe('golden');
+      expect(secondWord?.basePoints).toBe(30);
+      expect(secondWord?.text).not.toBe(firstWord?.text);
+      expect(TAB_HARD_POOLS.golden).toContain(secondWord?.text);
+
+      // Team 2 in team1 mode -> NOT restricted to TAB_HARD_POOLS.golden
+      const team2Match = { ...finalRoundMatch, currentTurnIndexInRound: 1 };
+      const team2Golden = beginTurnSlot(team2Match, INITIAL_WORDS, DEFAULT_SETTINGS, {
+        useGolden: true,
+        rng: () => 0.01,
+      });
+      expect(team2Golden.state.currentSlot?.word.kind).toBe('golden');
+      expect(TAB_HARD_POOLS.golden).not.toContain(team2Golden.state.currentSlot?.word.text);
     });
   });
 
